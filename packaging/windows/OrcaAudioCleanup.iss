@@ -19,6 +19,9 @@ DefaultDirName={localappdata}\Programs\OrcaAudioCleanup
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; Inno 6.7+ turns RedirectionGuard on and setup's steps inherit it, which blocks uv's Python
+; folder link ("os error 448"). Off is safe here: setup never runs as admin, so a link can't raise its rights.
+RedirectionGuard=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
