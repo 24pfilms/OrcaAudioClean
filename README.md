@@ -133,6 +133,9 @@ Your original is never changed.
 - **Speed:** about 1.4 minutes of work per minute of video, on the processor (CPU).
 - **Works with:** .mp4 .mov .mkv .webm .m4v .avi .mts, and .wav .mp3 .m4a .flac .aac.
 - **A clip with no voice** (only wind or waves) comes out near-silent. That's expected: it keeps speech.
+- **Updates:** when the window opens, and every hour while it stays open, it asks GitHub whether a newer version is out. If one is, an
+  **Update to x.y.z** button appears: click it, the window closes, the update installs (your list,
+  settings and models stay) and the app opens again. Nothing else is sent anywhere.
 
 ## How it works
 

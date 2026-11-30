@@ -56,8 +56,10 @@ Name: "{autoprograms}\Finish OrcaAudioCleanup setup"; Filename: "powershell.exe"
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Finish-Setup.ps1"""; StatusMsg: "Downloading the engine and voice models (about 2 GB). Watch the other window for progress..."; Check: not WizardSilent; Flags: waituntilterminated
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Finish-Setup.ps1"" -Quiet"; Check: WizardSilent; Flags: waituntilterminated runhidden
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Finish-Setup.ps1"" -Quiet"; StatusMsg: "Updating the engine. This can take a few minutes..."; Check: WizardSilent; Flags: waituntilterminated runhidden
 Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\windows_app\main.py"""; WorkingDir: "{app}"; Description: "Open OrcaAudioCleanup now"; Flags: postinstall nowait skipifsilent
+; The app's "Update to x.y.z" button runs setup with /SILENT /relaunch=1: reopen the window afterwards.
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\windows_app\main.py"""; WorkingDir: "{app}"; Check: WizardSilent and RelaunchAsked; Flags: nowait
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Uninstall-OrcaAudioCleanup.ps1"""; Flags: runhidden; RunOnceId: "RemoveMenus"
@@ -72,3 +74,9 @@ Type: filesandordirs; Name: "{localappdata}\OrcaAudioCleanup"
 Type: files; Name: "{%USERPROFILE}\.cache\booth\bin\ffmpeg.exe"
 Type: files; Name: "{%USERPROFILE}\.cache\booth\bin\ffprobe.exe"
 Type: dirifempty; Name: "{app}"
+
+[Code]
+function RelaunchAsked: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;

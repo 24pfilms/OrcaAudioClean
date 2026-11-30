@@ -17,6 +17,7 @@ Run: OrcaAudioCleanupApp.cmd (or pythonw windows_app\\main.py [files...]).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import mimetypes
@@ -58,6 +59,64 @@ NO_WINDOW = 0x08000000          # CREATE_NO_WINDOW: no black console boxes
 
 ENV = dict(os.environ, HF_HOME=str(HOME / "hf"), TORCH_HOME=str(HOME / "torch"),
            PYTHONIOENCODING="utf-8")
+
+# Updates: the newest GitHub release of this repo (published by .github/workflows/windows-installer.yml).
+LATEST_RELEASE = "https://api.github.com/repos/24pfilms/OrcaAudioClean/releases/latest"
+SETUP_NAME = "OrcaAudioCleanup-Setup.exe"
+UPDATE_DIR = DATA / "update"
+
+
+def version_tuple(v: str) -> tuple[int, ...] | None:
+    """"v1.2.3" or "1.2.3+abc" -> (1, 2, 3); None when it isn't a version."""
+    try:
+        return tuple(int(p) for p in v.removeprefix("v").split("+")[0].split("-")[0].split("."))
+    except ValueError:
+        return None
+
+
+def fetch(url: str, timeout: float = 15):
+    return urllib.request.urlopen(urllib.request.Request(
+        url, headers={"User-Agent": "OrcaAudioCleanup", "Accept": "application/vnd.github+json"}),
+        timeout=timeout)
+
+
+def latest_update() -> dict | None:
+    """The newer release's version, installer and checksum list; None when this copy is current."""
+    from booth import __version__
+    with fetch(LATEST_RELEASE) as r:
+        rel = json.load(r)
+    new, old = version_tuple(rel.get("tag_name", "")), version_tuple(__version__)
+    if not new or not old or new <= old:
+        return None
+    assets = {a.get("name"): a.get("browser_download_url") for a in rel.get("assets") or []}
+    setup, sums = assets.get(SETUP_NAME), assets.get("SHA256SUMS")
+    if not (setup and sums and setup.startswith("https://github.com/") and sums.startswith("https://github.com/")):
+        return None
+    return {"version": ".".join(map(str, new)), "current": __version__, "setup": setup, "sums": sums}
+
+
+def download_update(update: dict) -> Path:
+    """Downloads the installer and checks it against the release's SHA256SUMS."""
+    with fetch(update["sums"]) as r:
+        sums = r.read().decode("utf-8-sig")
+    want = next((line.split()[0].lower() for line in sums.splitlines()
+                 if line.split()[1:] == [SETUP_NAME]), None)
+    if not want:
+        raise ValueError("The update has no checksum, so it was not used.")
+    shutil.rmtree(UPDATE_DIR, ignore_errors=True)
+    UPDATE_DIR.mkdir(parents=True)
+    exe = UPDATE_DIR / f"OrcaAudioCleanup-Setup-{update['version']}.exe"
+    part = exe.with_suffix(".partial")
+    digest = hashlib.sha256()
+    with fetch(update["setup"], timeout=60) as r, open(part, "wb") as f:
+        while chunk := r.read(1 << 20):
+            digest.update(chunk)
+            f.write(chunk)
+    if digest.hexdigest() != want:
+        part.unlink(missing_ok=True)
+        raise ValueError("The update download was damaged, so it was not used. Try again.")
+    os.replace(part, exe)
+    return exe
 
 
 def clean_appearance(a) -> dict | None:
@@ -252,6 +311,7 @@ class Api:
 
     def __init__(self) -> None:
         self._window = None
+        self._update: dict | None = None
 
     def state(self) -> dict:
         with jobs.lock:
@@ -344,6 +404,28 @@ class Api:
     def open_site(self) -> None:
         """Footer link: open squarecirclelabs.com in the normal web browser."""
         os.startfile("https://squarecirclelabs.com")
+
+    def check_update(self) -> dict | None:
+        """{version, current} when a newer release is out; None when current or offline."""
+        try:
+            self._update = latest_update()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):   # offline or odd answer
+            self._update = None
+        return self._update and {"version": self._update["version"], "current": self._update["current"]}
+
+    def install_update(self) -> dict:
+        """Downloads the new installer, starts it and closes this window; setup reopens it."""
+        if not self._update:
+            return {"ok": False, "error": "No update found."}
+        try:
+            exe = download_update(self._update)
+        except (OSError, ValueError) as e:
+            return {"ok": False, "error": str(e)}
+        # Detached so it outlives this window. /relaunch=1: setup reopens the app when it's done.
+        subprocess.Popen([str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/relaunch=1"],
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        threading.Timer(0.5, self._window.destroy).start()
+        return {"ok": True}
 
 
 api = Api()

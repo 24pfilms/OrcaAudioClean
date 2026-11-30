@@ -404,9 +404,37 @@ $("p-folder").onclick = () => player.job && api.reveal(player.job.id);
 // Footer link opens in the normal web browser, not inside this window.
 $("site").onclick = (e) => { e.preventDefault(); api && api.open_site(); };
 
+// ---------- updates ----------
+// Asks GitHub at launch, then hourly (like OrcaCoder); the button only appears when a newer version is out.
+async function checkUpdate() {
+  if (!$("update").hidden) return;     // already offered (or installing)
+  const u = await api.check_update();
+  if (!u) return;
+  const btn = $("update");
+  btn.textContent = `Update to ${u.version}`;
+  btn.title = `You have ${u.current}. The update keeps your list, settings and voice models.`;
+  btn.hidden = false;
+  btn.onclick = async () => {
+    const busy = jobs.some((j) => j.status === "running");
+    if (!confirm(`Install OrcaAudioCleanup ${u.version}?\n\nThe window closes, the update installs ` +
+        `(usually a minute or two) and the app opens again by itself.` +
+        (busy ? "\n\nThe file being cleaned now starts again after the update." : ""))) return;
+    btn.disabled = true;
+    btn.textContent = "Downloading update…";
+    const r = await api.install_update();
+    if (!r.ok) {
+      btn.disabled = false;
+      btn.textContent = `Update to ${u.version}`;
+      alert(r.error || "The update failed. Try again later.");
+    }
+  };
+}
+
 // ---------- start ----------
 addEventListener("pywebviewready", () => {
   api = window.pywebview.api;
   refresh();
   setInterval(refresh, 500);
+  checkUpdate();
+  setInterval(checkUpdate, 60 * 60 * 1000);
 });
