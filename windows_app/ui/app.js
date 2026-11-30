@@ -433,6 +433,7 @@ async function checkUpdate() {
 // ---------- start ----------
 addEventListener("pywebviewready", () => {
   api = window.pywebview.api;
+  api.version().then((v) => { $("version").textContent = `v${v}`; });
   refresh();
   setInterval(refresh, 500);
   checkUpdate();

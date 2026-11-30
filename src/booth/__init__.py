@@ -1,3 +1,3 @@
 """Booth's engine — local Adobe Podcast-style speech enhancement."""
 
-__version__ = "0.2.4"
+__version__ = "0.2.5"

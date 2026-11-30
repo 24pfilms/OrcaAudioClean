@@ -60,6 +60,7 @@ header { position: relative; z-index: 50; display: flex; align-items: center; ga
 .brand { display: flex; align-items: center; gap: 14px; }
 .brand img { width: 58px; height: 48px; object-fit: contain; }
 .brand strong { display: block; font-size: 20px; font-weight: 700; letter-spacing: .035em; line-height: 1.1; }
+.brand small { font: 12px var(--mono); font-weight: 400; letter-spacing: 0; color: var(--text-muted); }
 .brand span { display: block; font: 12px var(--mono); color: var(--text-muted); margin-top: 3px; }
 .tools { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .tools .btn-icon { width: 36px; height: 36px; border-radius: var(--radius-control); }

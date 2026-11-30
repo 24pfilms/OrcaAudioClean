@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import mimetypes
 import os
 import shutil
@@ -43,12 +42,6 @@ STEMS = HOME / "stems"
 JOBS_FILE = DATA / "jobs.json"
 PORT_FILE = DATA / "port.txt"
 
-# Orca appearance shared with OrcaWorld, OrcaRecipes and the other Orca apps:
-# change the palette in one and the others follow (same file and rules as OrcaRecipes).
-APPEARANCE = Path.home() / ".orca" / "appearance.json"
-THEMES = ("twilight", "ocean", "ember", "scarlet", "forest", "arctic", "solar", "sakura", "obsidian")
-RANGES = {"brightness": (30, 100), "saturation": (0, 200), "glass": (15, 80)}
-APPEARANCE_LOCK = threading.Lock()
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("text/javascript", ".js")
@@ -117,37 +110,6 @@ def download_update(update: dict) -> Path:
         raise ValueError("The update download was damaged, so it was not used. Try again.")
     os.replace(part, exe)
     return exe
-
-
-def clean_appearance(a) -> dict | None:
-    if not isinstance(a, dict) or a.get("theme") not in THEMES:
-        return None
-    out = {"theme": a["theme"]}
-    for k, (lo, hi) in RANGES.items():
-        v = a.get(k)
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-            return None
-        out[k] = round(min(hi, max(lo, v)))
-    return out
-
-
-def read_appearance() -> dict | None:
-    try:
-        return clean_appearance(json.loads(APPEARANCE.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return None
-
-
-def write_appearance(d) -> dict:
-    a = clean_appearance(d)
-    if not a:
-        raise ValueError("expected { theme, brightness, saturation, glass }")
-    APPEARANCE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = APPEARANCE.with_name(f"appearance.json.{os.getpid()}.tmp")
-    with APPEARANCE_LOCK:
-        tmp.write_text(json.dumps(a, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, APPEARANCE)
-    return a
 
 
 # -- jobs ----------------------------------------------------------------------
@@ -405,6 +367,11 @@ class Api:
         """Footer link: open squarecirclelabs.com in the normal web browser."""
         os.startfile("https://squarecirclelabs.com")
 
+    def version(self) -> str:
+        """Shown next to the app name."""
+        from booth import __version__
+        return __version__
+
     def check_update(self) -> dict | None:
         """{version, current} when a newer release is out; None when current or offline."""
         try:
@@ -448,8 +415,6 @@ class Handler(BaseHTTPRequestHandler):
                 f = UI.joinpath(*parts[1:]).resolve()
                 if f.is_relative_to(UI):          # never serve anything outside ui\
                     return self.send_file(f)
-            if parts == ["api", "appearance"]:
-                return self.send_json({"appearance": read_appearance()})
             if parts[0] == "stems" and len(parts) == 3:
                 name = Path(parts[2]).name
                 if name.startswith("preview_") and name.endswith(".wav"):
@@ -480,12 +445,6 @@ class Handler(BaseHTTPRequestHandler):
                 api._window.restore()
                 api._window.show()
             return
-        if self.path == "/api/appearance":
-            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            try:
-                return self.send_json({"appearance": write_appearance(json.loads(body or b"null"))})
-            except (ValueError, OSError) as e:
-                return self.send_error(400, str(e))
         if self.path == "/test-eval" and os.environ.get("ORCA_TEST") == "1" and api._window:
             # Test hook, only when started with ORCA_TEST=1: run page code, return the result.
             code = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
@@ -495,15 +454,6 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(out)
             return
         self.send_error(404)
-
-    def send_json(self, obj) -> None:
-        data = json.dumps(obj).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(data)
 
     def send_file(self, path: Path) -> None:
         if not path.is_file():

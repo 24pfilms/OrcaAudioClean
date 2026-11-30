@@ -14,7 +14,7 @@
     obsidian: { wp: ["#09090b","#111113","#18181b","#27272a","#3f3f46","#52525b","#71717a","#a1a1aa"], accent: "#a1a1aa", accentBright: "#71717a", glassTint: "20,20,22" },
   };
   const DEFAULT_STATE = { theme: "scarlet", brightness: 72, saturation: 115, glass: 42 };
-  const STORAGE_KEY = "orca-audio-cleanup-appearance-v1";
+  const STORAGE_KEY = "orca-audio-cleanup-appearance-v1-own"; // own key: this app keeps its own palette (scarlet unless changed here)
   const root = () => document.documentElement.style;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const rgba = (hex, a) => { const h = hex.replace("#", ""); return `rgba(${parseInt(h.slice(0,2),16)}, ${parseInt(h.slice(2,4),16)}, ${parseInt(h.slice(4,6),16)}, ${a})`; };
@@ -38,32 +38,7 @@
     } catch { return { ...DEFAULT_STATE }; }
   }
   const writeLocal = s => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch {} };
-  function saveState(s) { writeLocal(s); pushShared(); }
-
-  /* Shared with OrcaWorld (and any other Orca app) through this server's /api/appearance:
-     switch the palette in one app and the others follow within a few seconds. */
-  const shared = s => JSON.stringify({ theme: s.theme, brightness: s.brightness, saturation: s.saturation, glass: s.glass });
-  let pushTimer, quietUntil = 0;
-  // Debounced so a slider drag sends one write; incoming changes wait until it lands so they can't undo the drag.
-  function pushShared() {
-    clearTimeout(pushTimer); quietUntil = Date.now() + 2000;
-    pushTimer = setTimeout(() => {
-      fetch("/api/appearance", { method: "POST", headers: { "Content-Type": "application/json" }, body: shared(loadState()) })
-        .catch(() => {}).finally(() => { quietUntil = Date.now() + 1000; });
-    }, 300);
-  }
-  // Take the shared appearance if another Orca app changed it; the first app to run seeds the file with its own.
-  async function syncShared() {
-    if (document.hidden || Date.now() < quietUntil) return;
-    const res = await fetch("/api/appearance").catch(() => null);
-    const remote = res && res.ok ? (await res.json()).appearance : null;
-    if (Date.now() < quietUntil) return;
-    const local = loadState();
-    if (!remote) { if (res && res.ok) pushShared(); return; }
-    if (shared({ ...local, ...remote }) === shared(local)) return;
-    writeLocal({ ...local, ...remote }); applyAll(loadState());
-    window.dispatchEvent(new Event("orca-appearance"));
-  }
+  const saveState = writeLocal;
 
   function applyGlass(val, tint) {
     const o = clamp(val, 15, 80) / 100, r = root();
@@ -91,7 +66,6 @@
      Keyboard: Escape closes; outside click closes; palette buttons use aria-pressed. */
   function mountAppearance(host) {
     let state = loadState();
-    window.addEventListener("orca-appearance", () => { state = loadState(); if (panel) { panel.remove(); panel = null; open(); } });
     host.classList.add("orca-appearance-group");
     host.innerHTML = `<button class="btn btn-ghost btn-icon" type="button" aria-label="Appearance" aria-haspopup="dialog" aria-expanded="false" title="Appearance">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></button>`;
@@ -126,9 +100,5 @@
   }
 
   applyAll(loadState()); // before first paint: script is loaded in <head>
-  syncShared();
-  addEventListener("focus", syncShared);
-  document.addEventListener("visibilitychange", syncShared);
-  setInterval(syncShared, 3000);
   window.Orca = { THEMES, loadState, saveState, applyAll, mountAppearance };
 })();
